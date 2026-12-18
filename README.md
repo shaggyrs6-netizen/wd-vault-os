@@ -4,7 +4,7 @@
 
 ![A lighthouse above a quiet coast](app/coast.svg)
 
-This is the Linux desktop alpha for Omarchy on x86-64. Feature development is paused while we check the release. This source snapshot contains no installer or account credentials.
+This is the Linux desktop alpha for Omarchy on x86-64. Feature development is paused while we check the release. The [Willow.zip source](packaging/willow/) matches the corrected private build. It includes the offline draft lookup, automatic connection after approved sign-in and the fix for saving a single next step. This tree contains no release ZIP or user credentials.
 
 ## A first project
 

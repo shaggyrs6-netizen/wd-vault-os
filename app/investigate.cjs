@@ -61,6 +61,37 @@ function progress(s,p,text,recap){
  return hits.slice(0,3)
 }
 const asksAdvice=/\b(?:you (?:just |previously |originally )?(?:suggested|recommended|said|proposed)|your (?:last |earlier |previous )?(?:suggestion|advice|recommendation|wording|reply)|what did you (?:just )?(?:say|suggest|recommend)|repeat (?:that|your last reply))\b/i
+// First thoughts are local writing, not confirmed ledger records. Return
+// attributed quotes only; never add them to the provider packet or history.
+function firstThoughtEvidence(s,p,text,askingPromise,rows){
+ if(p.title!=='My first thought'||!p.draft?.trim()||s.external||!s.protectedNow)return
+ const card=require('./return.cjs').welcome(s)
+ if(!card)return
+ const sentences=[...new Intl.Segmenter('en',{granularity:'sentence'}).segment(p.draft)]
+   .map(x=>x.segment.trim()).filter(t=>t&&t.length<=500)
+ const quotes=[]
+ if(askingPromise){
+   if(rows.some(r=>!r.project||r.project===p.title))return
+   const person=text.match(/\b(?:promise(?:d)?|owe|for|to)\s+(?:to\s+)?(\p{Lu}[\p{L}’'-]*)\b/u)?.[1]
+   const found=sentences.filter(t=>/\b(?:I|we) (?:promised|agreed to|committed to|owe)\b/i.test(t)&&(!person||includes(t,person)))
+   if(!found.length)return
+   quotes.push(...found.slice(0,3))
+ }else{
+   if(!card.firstThought||!/\b(?:colou?r|detail|which|what|remind|notes?|wrote|draft)\b/i.test(text))return
+   if(!question.test(text)&&!/\b(?:tip|remind|show|find|use|tell)\b/i.test(text))return
+   const hits=ranked(sentences.map(quote=>({quote})),text).filter(r=>!privateOnly.test(r.quote))
+   if(!hits.length && !(/\bcolou?r\b/i.test(text)&&card.cue))return
+   quotes.push(...hits.slice(0,2).map(r=>r.quote))
+ }
+ const cue=card.firstThought&&card.cue
+ if(cue&&!quotes.includes(cue)&&/\b(?:next|step|start|tip|colou?r)\b/i.test(text))quotes.push(cue)
+ if(!quotes.length)return
+ const reply=['From your first draft',...quotes.map(q=>'“'+q+'”')]
+ if(askingPromise)reply.push('This is in your writing. I haven’t marked it as an open commitment.')
+ if(cue&&quotes.includes(cue)&&/\b(?:tip|start|begin)\b/i.test(text))
+   reply.push('To start small, set out just what you need for that step.')
+ return {local:true,reply:reply.join('\n\n'),sources:quotes.map(quote=>({kind:'My first thought',quote}))}
+}
 function investigate(s,message,prior={}){
  const text=message.trim(),p=s.projects.find(p=>p.id===s.active)
  if(!p)return
@@ -96,6 +127,10 @@ function investigate(s,message,prior={}){
  if(askingPromise&&!named.length&&!other&&!/\b(?:her|him|them)\b/i.test(text)){
    const evidence=remember.untracked(s,p,text)
    if(evidence&&(!rows.length||/\b(?:promise|owe) (?:my |to |for )?\p{L}+/iu.test(text)))return evidence
+ }
+ if(!other&&!status&&!newPromise&&!recallAdvice&&!wantsDraft&&!/\b(?:save|record|update|change|mark|delete|forget|send|instead|finished|completed|her|him|them)\b/i.test(text)){
+   const answer=firstThoughtEvidence(s,p,text,askingPromise,rows)
+   if(answer)return answer
  }
  const mentioned=s.thoughts?.filter(r=>r.person&&includes(text,r.person)&&!r.replacedBy)||[]
  if(!status&&!newPromise&&mentioned.length&&!wantsDraft){

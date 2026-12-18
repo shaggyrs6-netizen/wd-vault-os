@@ -22,7 +22,7 @@ async function open(root,show=true,provider,clock,pick){
   wc.on('will-prevent-unload',e=>{
     if(dialog.showMessageBoxSync(win,{message:'You have unsaved changes.',buttons:['Keep editing','Discard changes'],defaultId:0,cancelId:0})===1)e.preventDefault()
   })
-  let firstOpen=true
+  let firstOpen=true,signinResult=process.env.WD_SIGNIN_RESULT
   ipcMain.handle('local',async ({senderFrame},op,x)=>{
     if(senderFrame!==wc.mainFrame||senderFrame.url!==page)throw Error('Access denied')
     if(op==='obsidian'){
@@ -52,7 +52,11 @@ async function open(root,show=true,provider,clock,pick){
       })
       return {value:{ready,available:connection.status().available}}
     }
-    if(op==='access')return {value:{...connection.status(),signin:process.env.WD_SIGNIN_RESULT}}
+    if(op==='access'){
+      const signin=signinResult
+      signinResult=undefined
+      return {value:{...connection.status(),signin}}
+    }
     if(op==='signin'){
       const account=connection.status()
       if(!account.installed||account.available||x?.approved!==true)return {error:'Check your connection in Settings.'}

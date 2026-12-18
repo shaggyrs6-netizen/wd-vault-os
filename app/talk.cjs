@@ -118,4 +118,4 @@ function decide(store,s,text,result){
   }
   return {reply}
 }
-module.exports={localAnswer,clearStep,packet,decide,apply,undo,notes}
+module.exports={stepOffer,localAnswer,clearStep,packet,decide,apply,undo,notes}

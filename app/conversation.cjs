@@ -64,6 +64,13 @@ function mixed(s,p,text){
    return {local:true,question:'Which next step is definite? Your message is still here. Nothing has changed.'}
  if(s.journal?.some(r=>!r.undone&&r.mixed&&r.project===p.id&&clean(r.message)===clean(text)))
    return {local:true,reply:'That update is already in this project.'}
+ // Keep explicit save commands out of the memory event and its history.
+ const directive=/^(?:please[,\s]+)?(?:save|record|remember|keep|set|log)\s+(?:this|that|it)(?:\s+as\s+(?:my|our|the)\s+next\s+(?:step|action|task))?[.!]*$/i
+ if(steps.length===1 && lines.some(t=>directive.test(t))){
+   const facts=lines.filter(t=>!directive.test(t))
+   if(facts.length===1)return require('./talk.cjs').stepOffer(s,steps[0])
+   return mixed(s,p,facts.join('\n'))
+ }
  const used=new Set()
  const changes=lines.map(line=>{
    const base={text:line,project:p.title,target:0}

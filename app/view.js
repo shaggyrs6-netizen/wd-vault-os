@@ -206,9 +206,18 @@ main.onclick=e=>{
 }
 window.local.run('access').then(async r=>{
   access=r.value
+  // Only the trusted launcher's successful interactive return can opt in.
+  // Normal launches, cancelled sign-ins and explicit disconnects stay unchanged.
+  const returned=access.signin==='signed' && access.available && !access.online
+  if(returned){
+    tell('Checking your ChatGPT connection…')
+    const checked=await window.local.run('connect',{enabled:true})
+    if(checked.value)access=checked.value
+  }
   await run('inspect')
+  if(returned && access.online && el('message'))tell('ChatGPT connected. No notes sent.')
   if(access.signin==='cancelled'&&el('message'))tell('Sign-in didn’t finish. Your words are still here. Try again or keep writing locally.',true)
-  if(access.signin==='signed'&&!access.online)tell('Signed in. Choose Connect to ChatGPT when you’re ready. No notes sent.')
+  if(access.signin==='signed'&&!access.online)tell('Signed in, but the connection check failed. Keep writing locally or retry in Settings. No notes sent.')
 })
 
 const normalClick=main.onclick
@@ -249,10 +258,10 @@ function offerConnection(checked=false){
  const ready=access.available
  show('AI connection',checked?'I recommend ChatGPT':'Connect to ChatGPT',
    '<p class="intro">'+(ready?'Your Willow sign-in is here. I can check the connection without sending your notes.':'This version works with an eligible ChatGPT account. The connection software is already included.')+'</p>'+
-   (!ready?'<p>The next window lets you sign in. Close it at any time to come back to Willow.</p>':'')+
+   (!ready?'<p>After sign-in I’ll check the connection without sending notes. Close the sign-in window to stay offline.</p>':'')+
    '<p>When you send a message, OpenAI receives your words and relevant context. Your plan limits and any charges apply. Disconnect in Settings.</p>'+
    '<details><summary>I use another assistant</summary><p>Claude isn’t connected in this build. You can write privately without signing in.</p></details>',
-   button('startConnection',ready?'Connect to ChatGPT':'Sign in to ChatGPT',true)+button('writeNow','Write without AI')+button('connectionBack','Back'))
+   button('startConnection',ready?'Connect to ChatGPT':'Sign in and connect to ChatGPT',true)+button('writeNow','Write without AI')+button('connectionBack','Back'))
 }
 function recoverConnection(repair=false){
  tell('')
@@ -1006,7 +1015,7 @@ el('settings').onclick=()=>{
  if(busy||waiting)return tell('Wait for the current operation to finish.')
  panel('Settings','<h3 id="connectionHeading">'+(access.online?'ChatGPT connected':'Local only')+'</h3>'+
   '<details><summary>AI connection and privacy</summary><p>OpenAI processes messages you send and relevant context. Plan limits apply. Disconnecting stops future requests. Your notes stay here.</p>'+
-  (access.installed?(access.available?button('toggleAccess',access.online?'Disconnect ChatGPT':'Connect to ChatGPT',true):(el('message')?button('startLogin','Sign in to ChatGPT',true):'<p>Open the writing screen to sign in.</p>')):'')+
+  (access.installed?(access.available?button('toggleAccess',access.online?'Disconnect ChatGPT':'Connect to ChatGPT',true):(el('message')?button('startLogin','Sign in and connect to ChatGPT',true):'<p>Open the writing screen to sign in.</p>')):'')+
   '<p id="connectStatus" role="status"></p></details>'+
   '<details><summary>Display and accessibility</summary><p>Adjust text size, contrast and motion. You can also use Aa at any time.</p>'+button('openDisplay','Adjust display')+'</details>'+
   (el('options')?button('openOptions','Memory permissions and recovery'):'')+
