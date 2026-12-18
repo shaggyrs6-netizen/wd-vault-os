@@ -1,0 +1,97 @@
+const test=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs')
+const {Store}=require('../app/memory.cjs'),{assistant}=require('../app/assistant.cjs')
+const draft='The canal is so quiet until you stand still.\n\nI got the gates, but the wind stole the ending.'
+const msg='The gates are recorded. Too much wind. My next step is to record the weir at dawn.'
+const query='What should I do next? Can you quote my line about the wind?'
+function fixture(t,writing=draft){
+ const d=fs.mkdtempSync('/tmp/wd-five-')
+ t.after(()=>fs.rmSync(d,{recursive:true,force:true}))
+ const s=new Store(d+'/Memory'),task='First I need to record the lock gates.'
+ s.run('begin',{approved:true})
+ s.run('progress',{rev:0,input:{step:2,person:'Jules',assistant:'Willow',style:'One question at a time',title:'Towpath Voices',cue:'Record the gates',draft:writing,source:task+' '+writing,thoughts:[{kind:'Task',quote:task}],more:[]}})
+ s.run('build',{approved:true,rev:1,wired:true})
+ const ai=assistant(s,()=>a.fail('Unexpected external request'))
+ return {s,ai,ask:message=>ai.ask(request(s,message)),commit:r=>ai.commit({token:r.token,rev:s.inspect().rev,approved:true})}
+}
+function request(s,message){return {mode:'chat',message,natural:true,rev:s.inspect().rev,approved:true}}
+test('one local review, one version, exact history and local quote after restart',async t=>{
+ const {s,ask,commit}=fixture(t)
+ const old=s.inspect()
+ const r=await ask(msg)
+ a.deepEqual(r.preview.changes.map(c=>c.action),['finish','observation','step'])
+ a.deepEqual(s.inspect(),old)
+ const v=commit(r)
+ a.equal(v.versions,old.versions+1)
+ a.ok(v.protectedNow)
+ a.equal(v.thoughts[0].status,'completed')
+ a.equal(v.work.length,3)
+ a.equal(v.journal[0].message,msg)
+ a.equal(v.projects[0].draft,draft)
+ for(const file of ['Where I left off','Home','Focused List','Projects/'+v.active])a.match(fs.readFileSync(s.live+'/'+file+'.md','utf8'),/weir at dawn/)
+ a.match(fs.readFileSync(s.live+'/My memory.md','utf8'),/Too much wind/)
+ const again=new Store(s.root)
+ const result=await assistant(again,()=>a.fail()).ask(request(again,query))
+ a.equal(result.sources[0].quote,draft.split('\n').at(-1))
+ a.match(result.reply,/weir at dawn/)
+ a.equal((await ask(msg)).local,true)
+ a.equal(again.inspect().versions,v.versions)
+})
+test('unrelated finish does not close the wrong task, even with automatic steps enabled',async t=>{
+ const {ask,s,commit}=fixture(t)
+ s.run('stepPermission',{rev:s.inspect().rev,approved:true,enabled:true})
+ const r=await ask('I finished the poster. The lettering looks good. Next I will make a print.')
+ a.deepEqual(r.preview.changes.map(c=>c.action),['progress','observation','step'])
+ a.equal(commit(r).thoughts[0].status,undefined)
+})
+test('no silent write on decline, competing steps, uncertain wording or stale approval',async t=>{
+ const {s,ask,ai,commit}=fixture(t)
+ const before=s.inspect()
+ const r=await ask(msg);ai.stop();a.throws(()=>commit(r))
+ for(const m of ['Maybe tomorrow. My next step is to leave.','My next step is tea. My next step is dinner.'])a.ok((await ask(m)).question)
+ a.deepEqual(s.inspect(),before)
+ const old=await ask(msg)
+ s.run('stepPermission',{rev:before.rev,approved:true,enabled:true})
+ a.throws(()=>commit(old))
+})
+test('exact matches only, ambiguous and missing lines ask instead of guessing',async t=>{
+ const {ask}=fixture(t,draft+'\nWind took the hat.')
+ a.match((await ask(query)).reply,/2 lines/)
+ a.match((await ask('What did I write about the lost umbrella?')).reply,/couldn’t find/)
+ a.equal((await ask('Read back my last line')).sources[0].quote,'Wind took the hat.')
+})
+test('draft search stays in the active project and cannot leak through recent turns',async t=>{
+ const {s,ask,commit}=fixture(t)
+ const calls=[]
+ const ai=assistant(s,async c=>{calls.push(c);return {intent:'chat',reply:'Hello'}})
+ await ai.ask(request(s,query))
+ await ai.ask(request(s,'Suggest a theme for this project.'))
+ a.equal(calls.length,1)
+ a.doesNotMatch(JSON.stringify(calls),/wind stole|stand still/)
+ commit(await ask('Start Winter Windows.'))
+ a.match((await ask(query)).reply,/couldn’t find/)
+ a.match((await ask('Quote my line about the wind in Towpath Voices.')).reply,/Switch/)
+})
+test('one review for comma-separated progress, no change on an externally edited draft',async t=>{
+ const {s,ask}=fixture(t)
+ const r=await ask('I finished the recording, next I will check the levels.')
+ a.equal(r.preview.changes.length,2)
+ fs.appendFileSync(s.live+'/Drafts/'+s.inspect().active+'-draft.md','\nExternal change')
+ await a.rejects(ask(query))
+})
+test('another mixed report, a fresh conversation and no original wording lost',async t=>{
+ const {s,ask,commit}=fixture(t)
+ const text="I finished the mix. The bass was too loud, so I'll listen on headphones."
+ const v=commit(await ask(text))
+ a.equal(v.journal.at(-1).message,text)
+ a.equal(v.projects[0].cue,"so I'll listen on headphones.")
+ const r=await ask('What went wrong and what comes next?')
+ a.match(r.reply,/bass was too loud/)
+ a.match(r.reply,/headphones/)
+ a.equal(r.local,true)
+})
+test('two reports without a new step preserve current focus',async t=>{
+ const {ask,commit}=fixture(t)
+ const v=commit(await ask('I finished the map. I also edited the introduction.'))
+ a.equal(v.projects[0].cue,'Record the gates')
+ a.equal(v.work.length,2)
+})

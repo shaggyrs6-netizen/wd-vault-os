@@ -1,0 +1,78 @@
+const {app}=require('electron'),fs=require('node:fs'),a=require('node:assert/strict')
+const {open}=require('../app/main.cjs')
+const base=fs.mkdtempSync('/tmp/alpha-ui-')
+app.setPath('userData',base)
+app.on('window-all-closed',()=>{})
+const pause=ms=>new Promise(r=>setTimeout(r,ms))
+process.env.WD_MODE='studio'
+app.whenReady().then(async()=>{
+ let win
+ const js=s=>win.webContents.executeJavaScript(s)
+ const wait=async id=>{
+  for(let n=0;n<130;n++){
+   if(await js('!!document.getElementById("'+id+'")&&!document.querySelector("main").inert'))return
+   await pause(40)
+  }
+  throw Error(id+' missing '+await js('document.body.innerText'))
+ }
+ async function launch(id){
+  if(win)win.destroy()
+  win=await open(base+'/Memory',true,async()=>a.fail('Unexpected provider call'))
+  await wait(id)
+  win.webContents.debugger.attach()
+  await win.webContents.debugger.sendCommand('Accessibility.enable')
+ }
+ const click=async(id,next)=>{await js('document.getElementById("'+id+'").click()');if(next)await wait(next)}
+ const type=async values=>{for(const [k,v] of Object.entries(values))await js('document.querySelector("[name='+k+']").value='+JSON.stringify(v))}
+ const audit=async title=>{
+  const {nodes}=await win.webContents.debugger.sendCommand('Accessibility.getFullAXTree')
+  const buttons=nodes.filter(n=>!n.ignored&&['button','textbox','combobox'].includes(n.role.value))
+  a.ok(buttons.length&&buttons.every(n=>n.name?.value))
+  a.ok(nodes.some(n=>n.role.value==='heading'&&n.name.value.includes(title)))
+  console.log('PASS accessibility tree',title,buttons.length,'named controls')
+ }
+ await launch('begin')
+ a.ok(!fs.existsSync(base+'/Memory'))
+ await audit('A little less')
+ await click('begin','manual')
+ await click('manual','next')
+ await type({person:'Fern'})
+ await click('next','back')
+ await type({title:'Seabirds',cue:'Look up terns',draft:'A single feather.'})
+ await click('pause','back')
+ await pause(200)
+ await launch('back')
+ a.equal(await js('document.querySelector("textarea").value'),'A single feather.')
+ await click('next','build')
+ await click('build','leave')
+ await audit('Seabirds')
+ await click('library','panelTitle')
+ await audit('My memory')
+ await click('closePanel')
+ await click('settings','panelTitle')
+ await audit('Settings')
+ a.equal(await js('document.getElementById("connectionHeading").innerText'),'Local only')
+ await click('theme')
+ await pause(200)
+ a.ok(fs.existsSync(base+'/Memory/Workspace/.obsidian/graph.json'))
+ await click('closePanel')
+ await click('display')
+ a.equal(await js('document.activeElement.id'),'smaller')
+ await click('contrast')
+ await click('calm')
+ for(const id of ['calm','contrast'])a.ok(await js('document.getElementById("'+id+'").textContent.endsWith("On")'))
+ await js('window.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}))')
+ a.ok(await js('document.getElementById("displayPanel").hidden && document.activeElement.id==="display"'))
+ await click('display')
+ for(let i=0;i<10;i++)await click('larger')
+ await pause(350)
+ a.equal(win.webContents.getZoomFactor(),2)
+ a.ok(await js('document.documentElement.scrollWidth<=innerWidth+1'))
+ a.ok(await js('document.body.matches(".calm.contrast")'))
+ await click('resetSize')
+ await launch('leave')
+ a.ok(await js('document.body.matches(".calm.contrast")'))
+ a.ok(await js('document.getElementById("connectionLabel").innerText.includes("Local only")'))
+ console.log('PASS offline manual setup, interrupted restart, theme, 200% zoom, contrast and reduced motion persisted')
+ app.exit()
+}).catch(e=>{console.error(e);app.exit(1)})

@@ -1,0 +1,76 @@
+const {app}=require('electron'),{open}=require('../app/main.cjs')
+const fs=require('node:fs'),assert=require('node:assert/strict')
+const dir=fs.mkdtempSync('/tmp/wd-window-')
+app.setPath('userData',dir)
+app.on('window-all-closed',()=>{})
+const pause=ms=>new Promise(r=>setTimeout(r,ms))
+app.whenReady().then(async()=>{
+  let win
+  const js=s=>win.webContents.executeJavaScript(s)
+  async function wait(id){
+    for(let i=0;i<100;i++){
+      if(await js('!!document.getElementById("'+id+'") && !document.querySelector("main").inert'))return
+      await pause(30)
+    }
+    throw Error(id+' absent '+await js('document.body.innerText'))
+  }
+  async function launch(id){
+    if(win)win.destroy()
+    win=await open(dir+'/fiction',true)
+    win.webContents.debugger.attach()
+    await win.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride',{width:960,height:805,deviceScaleFactor:1,mobile:false})
+    await wait(id)
+  }
+  async function click(id,next){
+    await js('document.getElementById("'+id+'").click()')
+    if(next)await wait(next)
+  }
+  async function type(row){
+    for(const [key,v] of Object.entries(row))await js('(()=>{const e=document.querySelector("[name='+key+']");e.value='+JSON.stringify(v)+';e.dispatchEvent(new Event("input",{bubbles:true}))})()')
+  }
+  const draft='A quiet morning.\n\nAlong the canal, the first heron.  \n'
+  await launch('begin')
+  assert.equal(await js('typeof require'),'undefined')
+  assert.ok(!fs.existsSync(dir+'/fiction'))
+  await click('begin','manual')
+  await click('manual','next')
+  await type({person:'Mira',assistant:'Pip'})
+  await click('next','back')
+  await type({title:'Canal walks',draft,cue:'Write the section about the lock keeper.'})
+  await click('pause','next')
+  await launch('back')
+  assert.equal(await js('document.querySelector("textarea").value'),draft)
+  await click('next','build')
+  assert.ok(!fs.existsSync(dir+'/fiction/Workspace'))
+  await click('build','leave')
+  await click('leave','edit')
+  await click('choose','new')
+  await click('new','add')
+  await type({title:'<script>test</script>',draft:'Second',cue:'Another'})
+  await click('add','edit')
+  assert.equal(await js('document.querySelector("h1").textContent'),'<script>test</script>')
+  await click('choose','new')
+  await js('document.querySelector("nav button").click()')
+  await wait('edit')
+  await type({draft:draft+'Next paragraph.'})
+  await click('edit','choose')
+  await launch('leave')
+  await click('leave','choose')
+  assert.equal(await js('document.querySelector("textarea").value'),draft+'Next paragraph.')
+  assert.equal(await js('document.querySelector("h1").textContent'),'Canal walks')
+  await pause(250)
+  const shot=await win.webContents.debugger.sendCommand('Page.captureScreenshot',{captureBeyondViewport:true})
+  fs.writeFileSync(process.env.HOME+'/home.png',Buffer.from(shot.data,'base64'),{flag:'wx'})
+  fs.cpSync(dir+'/fiction/Workspace',dir+'/detached/Workspace',{recursive:true})
+  win.destroy()
+  win=await open(dir+'/detached',true)
+  await wait('catalogue')
+  await click('catalogue','inspect')
+  assert.equal(await js('document.querySelector("h1").innerText'),'Your recovered notes')
+  await js('document.querySelectorAll("details").forEach(x=>x.open=true)')
+  assert((await js('document.body.innerText')).includes('Next paragraph.'))
+  assert(!fs.existsSync(dir+'/detached/state.json'))
+  console.log('PASS visible catalogue from Markdown alone')
+  console.log('PASS desktop setup, resume, review, two projects, edit, new window, exact recall')
+  app.exit(0)
+}).catch(e=>{console.error(e);app.exit(1)})

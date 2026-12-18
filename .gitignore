@@ -1,0 +1,23 @@
+# Keep local build products and trial data out of source snapshots.
+/evidence/
+/output/
+/dist/
+/runtime/
+/packages/
+/WD Willow Alpha/
+/.wd-willow-login/
+/.codex/
+/.obsidian/
+*.AppImage
+*.iso
+*.zip
+*.tar.*
+*.log
+*.sqlite*
+*.db
+*.env
+.env.*
+auth.json
+node_modules/
+__pycache__/
+*.pyc

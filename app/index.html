@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WD Vault OS · Willow First Steps</title>
+<link rel="stylesheet" href="style.css">
+<header><div class="brand"><img alt="" src="icon.svg" width="40" height="40"><span>WD Vault OS<span class="edition">WIRED DIFFERENTLY · PRIVATE ALPHA</span></span></div>
+<div class="utilities"><button id="display" aria-label="Display and text size" aria-expanded="false">Aa</button><button id="settings">Settings</button></div></header>
+<div hidden id="displayPanel" role="group" aria-label="Display preferences">
+<button id="smaller" aria-label="Smaller text">A−</button><button id="larger" aria-label="Larger text">A+</button><button id="resetSize">100%</button><button id="contrast" aria-pressed="false">High contrast</button><button id="calm" aria-pressed="false">Reduce motion</button></div>
+<div id="destinations" role="navigation" aria-label="Main" hidden><button id="homeChat">Chat</button><button id="library">My memory</button><span id="connectionLabel"></span></div>
+<dialog id="prefsPanel" aria-labelledby="panelTitle"><div id="panelBody"></div><button id="closePanel">Done</button></dialog>
+<main></main>
+<footer role="status" aria-live="polite"></footer>
+<script src="view.js"></script>
+</html>

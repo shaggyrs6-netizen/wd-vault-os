@@ -1,0 +1,73 @@
+const test=require('node:test'),a=require('node:assert/strict')
+const {Store}=require('../app/memory.cjs'),{assistant}=require('../app/assistant.cjs'),{undo}=require('../app/talk.cjs'),fs=require('node:fs')
+function fixture(t){
+ const dir=fs.mkdtempSync('/tmp/wd-talk-')
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+ const s=new Store(dir+'/vault')
+ s.run('begin',{approved:true})
+ const input={person:'Jules',assistant:'Lark',title:'Garden',cue:'Find seeds',draft:'Private draft',style:'Short answers first',step:2,source:'Private draft. I promised Tom the seeds. Ask Lily.',more:[],thoughts:[{kind:'Promise',person:'Tom',quote:'I promised Tom the seeds.'},{kind:'People',person:'Lily',quote:'Ask Lily.'}]}
+ s.run('progress',{rev:0,input})
+ s.run('build',{rev:1,approved:true,allowPeople:true})
+ return s
+}
+const request=(s,message)=>({rev:s.inspect().rev,mode:'chat',approved:true,natural:true,message})
+const p=require('../app/patterns.cjs')
+const yes={intent:'chat',format:'example'}
+const words='Could you show me what that looks like?'
+test('default off and no private, negative, third-party or non-chat inferences',async t=>{
+ const s=fixture(t)
+ const ai=assistant(s,async context=>{a.equal(context.noticeFormat,undefined);return {...yes,reply:'Here.'}})
+ const before=s.inspect()
+ await ai.ask(request(s,words))
+ a.deepEqual(s.inspect(),before)
+ for(const text of ['Could you avoid examples?','Show me what she wants','What about my private notes?','Please do not log this','How about their idea?','I wonder.'])a.equal(p.signal(text,yes),undefined)
+ a.equal(p.signal(words,{...yes,intent:'step'}),undefined)
+ a.equal(p.signal(words,yes),'example')
+})
+test('one signal per launch, multiple projects and current positive evidence required',()=>{
+ const s={data:{active:'x'},samples:[]}
+ for(const id of [1,2,3])a.ok(p.observe(s,id,'example'))
+ a.equal(p.observe(s,3,'example'),false)
+ a.ok(!p.summary(s).ready)
+ s.data.active='y'
+ p.observe(s,4,'principles')
+ a.ok(!p.summary(s).ready)
+ p.observe(s,5,'example')
+ a.ok(p.summary(s).ready)
+ p.observe(s,6,'principles')
+ p.observe(s,7,'example')
+ a.equal(s.samples.length,5)
+ a.ok(!p.summary(s).ready)
+})
+test('no transcript in tally or provider packet, refusal clears it',async t=>{
+ const s=fixture(t)
+ const opt=enabled=>s.run('patternPermission',{approved:true,rev:s.inspect().rev,enabled})
+ const before=opt(true)
+ const ai=assistant(s,async ctx=>{a.equal(ctx.noticeFormat,true);a.equal(ctx.samples,undefined);return {...yes,reply:'Here.'}})
+ await ai.ask(request(s,words))
+ await ai.ask(request(s,words))
+ a.equal(s.inspect().pattern.count,1)
+ a.equal(s.inspect().versions,before.versions)
+ a.deepEqual(Object.keys(s.read().s.samples[0]).sort(),['kind','project','session'])
+ a.throws(()=>s.run('usePattern',{rev:s.inspect().rev,approved:true}))
+ opt(false)
+ a.equal(s.read().s.samples,undefined)
+ a.equal(s.inspect().preferences,undefined)
+})
+test('approval requires current view, no pending text and no competing preference',t=>{
+ const s=fixture(t)
+ const {s:data,raw}=s.read()
+ data.samples=[1,2,3].map(i=>({session:i,project:i%2,kind:'example'}))
+ s.update(raw,data)
+ const rev=s.inspect().rev
+ a.throws(()=>s.run('usePattern',{rev:rev-1,approved:true}))
+ a.throws(()=>s.run('usePattern',{rev}))
+ s.run('protect',{rev,text:'unfinished',expected:''})
+ a.throws(()=>s.run('usePattern',{rev,approved:true}))
+ s.run('protect',{rev,text:'',expected:'unfinished'})
+ const result=s.run('usePattern',{rev,approved:true})
+ a.equal(result.preferences[0].text,p.words)
+ a.equal(result.preferences[0].project,null)
+ a.equal(s.read().s.samples,undefined)
+ a.throws(()=>s.run('patternPermission',{approved:true,rev:result.rev,enabled:true}))
+})

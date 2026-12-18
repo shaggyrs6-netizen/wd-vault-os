@@ -1,0 +1,150 @@
+// Guest-only scripted GUI acceptance. Uses separate fictional data, never the normal app root.
+const {app}=require('electron')
+const {open}=require('../app/main.cjs')
+const {Store}=require('../app/memory.cjs')
+const fs=require('node:fs'),assert=require('node:assert/strict')
+const mode=process.env.WD_MODE
+assert(process.env.WD_DEV==='1')
+const dir=app.getPath('home')+'/WD Vault OS Willow 05/Sam example'
+const root=dir+'/Memory'
+fs.mkdirSync(dir,{recursive:true,mode:0o700})
+app.setPath('userData',fs.mkdtempSync('/tmp/wd-window-'))
+const store=new Store(root)
+const pause=ms=>new Promise(r=>setTimeout(r,ms))
+app.whenReady().then(async()=>{
+  const win=await open(root,true)
+  const js=s=>win.webContents.executeJavaScript(s)
+  const click=id=>js('document.getElementById('+JSON.stringify(id)+').click()')
+  const type=text=>js("(()=>{let e=document.getElementById('message');e.value="+JSON.stringify(text)+";e.dispatchEvent(new Event('input',{bubbles:true}))})()")
+  async function wait(condition){
+    for(let i=0;i<500;i++){
+      if(await js(condition))return
+      await pause(140)
+    }
+    throw Error('Expected '+condition+' / '+await js('document.querySelector("footer").innerText'))
+  }
+  async function screen(tag){
+    await pause(400)
+    const file=dir+'/'+tag+'-'+Date.now()+'.png'
+    fs.writeFileSync(file,(await win.capturePage()).toPNG(),{flag:'wx',mode:0o600})
+    console.log('Screen',tag)
+    await pause(2100)
+  }
+  const has=id=>wait('!!document.getElementById('+JSON.stringify(id)+')&&!document.querySelector("main").inert')
+  const {ledger}=require('../app/completion.cjs')
+  const {current}=require('../app/intake.cjs')
+  const step='I’ve decided to start my photography portfolio with three portraits of local makers.'
+  const ready=()=>wait('!busy&&!waiting&&!dirty&&!!document.getElementById("message")')
+  await ready()
+  assert.equal(await js('turns.length'),0)
+  const before=store.inspect()
+  assert(before.protectedNow&&before.profile.person==='Sam'&&before.journal.length===(['off','check','undo'].includes(mode)?6:5))
+  const active=()=>store.inspect().projects.find(p=>p.id===before.active)
+  assert.match(active().title,/photography/i)
+  assert.equal(before.capture.includes('harbour photos'),true)
+  async function say(text){
+    await type(text)
+    await ready()
+    await click('send')
+    await wait('!waiting && (document.getElementById("accept")||document.getElementById("decline")||document.querySelector("footer").className==="warn"||!document.querySelector("#message").value)')
+    const screenText=await js('document.querySelector("footer").innerText')
+    if(await js('document.querySelector("footer").className==="warn"'))throw Error(screenText)
+    if(await js('!!document.getElementById("accept")')){
+      console.log('Review',await js('document.querySelector("article").innerText'))
+      return null
+    }
+    const reply=await js('document.querySelector(".bubble:last-of-type p")?.textContent')
+    console.log('Reply',reply,screenText)
+    return reply
+  }
+  async function permission(enabled){
+    await js('document.getElementById("options").open=true')
+    await click('permission')
+    await wait('!busy && state.allowSteps==='+enabled)
+    assert.equal(store.inspect().allowSteps,enabled)
+  }
+  if(mode==='talk'){
+    assert.equal(before.versions,6)
+    if(!before.allowSteps)await permission(true)
+    const same=store.inspect()
+    await say('A little studio by the harbour might be nice one day. Just thinking out loud.')
+    assert.deepEqual(store.inspect(),same)
+    await say('Actually I’ve only got five minutes and my head is a bit full. Where do I start?')
+    assert.deepEqual(store.inspect(),same)
+    await screen('short')
+    await say(step)
+    assert.equal(active().cue,step)
+    assert.equal(store.inspect().versions,7)
+    assert(await js('!!document.querySelector("#undoStep")'))
+    await screen('decision')
+  }else if(mode==='later'){
+    assert.equal(active().cue,step)
+    assert(before.allowSteps)
+    const reply=await say('Morning Willow, where did we get to?')
+    assert.match(reply,/portrait|makers/i)
+    assert.doesNotMatch(reply,/Helen|harbour/i)
+    assert.deepEqual(store.inspect(),before)
+    await screen('return')
+    const helen=await say('Oh, and do I still owe Helen anything?')
+    assert.match(helen,/photo/i)
+    assert.match(helen,/No revised deadline/)
+    assert.match(helen,/Reported complete/)
+    assert.deepEqual(store.inspect(),before)
+    await screen('helen')
+  }else if(mode==='focus'){
+    assert(before.allowSteps&&before.versions===7)
+    const reply=await say('Right, that’s done.')
+    assert.match(reply,/\?/)
+    assert.deepEqual(store.inspect(),before)
+    await screen('clarify')
+    const review=await say('I sent Helen the correct harbour photos this afternoon.')
+    assert.equal(review,null)
+    assert.equal(store.inspect().versions,7)
+    assert.equal(ledger(store.inspect())[0].status,'open')
+    await screen('confirm')
+    await click('accept')
+    await ready()
+    assert.equal(store.inspect().versions,8)
+    assert.equal(active().cue,step)
+    assert.deepEqual(ledger(store.inspect()).map(r=>r.status),['completed','completed'])
+  }else if(mode==='off'){
+    if(before.allowSteps)await permission(false)
+    const review=await say('I’ve decided to make a photography contact sheet next.')
+    assert.equal(review,null)
+    await screen('review')
+    await click('decline')
+    await has('message')
+    assert.equal(active().cue,step)
+    await type('')
+    await ready()
+    assert.equal(store.inspect().versions,8)
+  }else if(mode==='undo'){
+    assert(!before.allowSteps)
+    await permission(true)
+    const next='I’ll start with the portraits of makers at the weekend market.'
+    await say(next)
+    assert.equal(active().cue,next)
+    assert.equal(store.inspect().versions,9)
+    await screen('followup')
+    await click('undoStep')
+    await ready()
+    assert.equal(active().cue,step)
+    assert.equal(store.inspect().versions,10)
+    await permission(false)
+    await screen('undo')
+  }else if(mode==='check'){
+    assert.equal(before.allowSteps,false)
+    const reply=await say('What do I owe Helen now?')
+    assert.match(reply,/Nothing outstanding/)
+    assert.equal(store.inspect().versions,10)
+    await screen('final')
+    assert.deepEqual(store.inspect(),before)
+    assert.equal(active().cue,step)
+  }else throw Error('Unknown test')
+  const v=store.inspect()
+  assert(v.protectedNow)
+  const {s}=store.read()
+  for(const id of Object.keys(s.versions))store.snapshot(s,id)
+  console.log('PASS',mode,'| snapshots',v.versions,'| auto',v.allowSteps,'| promises',ledger(v).map(r=>r.status).join(' / '))
+  app.exit(0)
+}).catch(e=>{console.error('CHECK:',e.message);app.exit(1)})
