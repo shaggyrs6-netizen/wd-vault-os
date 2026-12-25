@@ -8,6 +8,7 @@ async function open(root,show=true,provider,clock,pick){
   const connection=require('./studio.cjs').studio(root,process.env.WD_MODE==='studio',provider)
   const {ai,handle}=desktop(root,connection.send,clock)
   const writing=require('./articles.cjs').session(new (require('./memory.cjs').Store)(root,undefined,clock),pick)
+  const places=require('./places.cjs').session(new (require('./memory.cjs').Store)(root,undefined,clock),connection.send)
   const page=pathToFileURL(path.join(__dirname,'index.html')).href
   const win=new BrowserWindow({width:920,height:680,minWidth:420,minHeight:540,
     autoHideMenuBar:true,show,backgroundColor:'#141322',webPreferences:{
@@ -25,6 +26,9 @@ async function open(root,show=true,provider,clock,pick){
   let firstOpen=true,signinResult=process.env.WD_SIGNIN_RESULT
   ipcMain.handle('local',async ({senderFrame},op,x)=>{
     if(senderFrame!==wc.mainFrame||senderFrame.url!==page)throw Error('Access denied')
+    if(op==='places'){
+      try{return await places(x)}catch{return {error:'Could not verify the folder or this version. Check access and search again.'}}
+    }
     if(op==='obsidian'){
       if(!x?.approved||!['check','open','install'].includes(x.action)||process.env.WD_MODE!=='studio')return {error:'Choose an option first.'}
       try{
@@ -76,6 +80,12 @@ async function open(root,show=true,provider,clock,pick){
     }
     if(op==='ask'){
       if(process.env.WD_MODE==='studio'&&(!x||x.expanded||x.recall||!['plan','chat','discover','excerpt'].includes(x.mode)||x.mode==='chat'&&!x.natural&&!x.changes))return {error:'Choose a supported chat mode.'}
+      if(x?.natural&&x.mode==='chat'&&process.env.WD_MODE==='studio'){
+        try{
+          const result=await places({op:'auto',query:x.message,rev:x.rev,continueToken:x.continueToken})
+          if(result)return {places:result}
+        }catch{return {error:'Could not check your old notes. Nothing sent. Check My memory.'}}
+      }
       try{return await ai.ask(x,()=>{if(!wc.isDestroyed())wc.send('retry')})}
       catch(err){return {error:err.message==='LOCAL_ONLY'?'You’re offline. Open Settings to connect or keep writing on this computer.':err.message==='STALE_NOTE'?'The note changed. Find it again before sharing.':err.message==='CHECK_CHANGE'?'I couldn’t verify every change. Try one change at a time. Nothing committed.':
         err.message==='AUTH'?'Your sign-in is unavailable. Local writing still works.':
@@ -95,7 +105,7 @@ async function open(root,show=true,provider,clock,pick){
       return {error:e.code||e instanceof SyntaxError?'Cannot verify local files. Check storage and permissions before retrying.':e.message}
     }
   })
-  win.once('closed',()=>{connection.stop();ai.stop();ipcMain.removeHandler('local')})
+  win.once('closed',()=>{places.cancel();connection.stop();ai.stop();ipcMain.removeHandler('local')})
   await win.loadURL(page)
   return win
 }

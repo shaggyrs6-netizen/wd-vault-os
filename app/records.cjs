@@ -70,6 +70,10 @@ function change(previous,action,input){
     ensure(!data.projects.some(p=>p.title.normalize().toLowerCase()===item.title.normalize().toLowerCase()),'You already have a project with that name.')
     data.active=randomUUID()
     data.projects.push({...item,id:data.active})
+    if(action==='add'&&input.localFinding){
+      data.localFindings??=[]
+      data.localFindings.push({...input.localFinding,project:data.active})
+    }
   }else if(action==='edit'){
     const item=data.projects.find(p=>p.id===input.id)
     ensure(item,'Select an existing project.')
@@ -100,6 +104,10 @@ function render(data){
     if(item.id===active) files['Where I left off.md']='# Pick up here\n\n'+link+'\n\n'+label(cue)+'\n\n[[Home]]\n'
   }
   ensure(ids.has(active))
+  for(const r of data.localFindings||[]){
+    ensure(ids.has(r.project)&&typeof r.quote==='string'&&typeof r.label==='string')
+    files['Saved reference '+r.project+'.md']='# Historical reference · saved copy\n\n[[Projects/'+r.project+'|Project]]\n\n    '+r.label+'\n\n    '+r.quote+'\n'
+  }
   files['About me.md']='# '+label(person||'About me')+'\n\n'+style+'\n\n[[My assistant]] · [[Home]]\n'
   files['My assistant.md']='# '+label(assistant||'Willow')+'\n\n'+style+'\n\n[[About me]] · [[Home]]\n'
   files['Focused List.md']='# Focused List\n\n'+rows.join('\n')+'\n\n[[Where I left off]] · [[Home]]\n'

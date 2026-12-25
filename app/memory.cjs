@@ -337,6 +337,8 @@ class Store{
         this.inject('snapshot',dest)
         this.snapshot(s,id)
         if(op==='conversation'&&!x.input?.undo&&!x.input?.retire&&!x.input?.article||op==='build')s.clearAfter=true
+        // Consume only the same protected lookup, in the verified save transaction.
+        if(op==='add'&&x.input.localFinding&&x.answered&&x.answered===s.unsent)s.clearAfter=true
         if(x.input?.delegated)s.pendingMaintenance=id
         if(x.operation)s.operation={id:x.operation,before:s.rev,request:hash(JSON.stringify(x.input)),recovery:id}
         for(const [name,v] of Object.entries(files)){

@@ -44,7 +44,17 @@ class Gate(socketserver.BaseRequestHandler):
 class WritingPicker(socketserver.BaseRequestHandler):
     def handle(self):
         self.request.settimeout(5)
-        action=self.request.makefile('rb').readline(20)
+        stream=self.request.makefile('rb')
+        action=stream.readline(20)
+        if action==b'places\n':
+            try:
+                msg=json.loads(stream.readline(16384))
+                with self.server.lock:
+                    result=self.server.places.act(msg)
+                    self.request.sendall(json.dumps(result).encode())
+            except Exception:
+                self.request.sendall(b'{"error":true}')
+            return
         if action not in (b'pick\n',b'check\n',b'install\n',b'open\n') or not self.server.lock.acquire(False):return
         try:
             code=self.server.code
@@ -128,6 +138,8 @@ def launch(mode,login_result=None):
                     picker.daemon_threads=True
                     picker.lock=threading.Lock()
                     picker.code=code
+                    import runpy
+                    picker.places=runpy.run_path(str(code/'app/places.py'))['Places'](home,code)
                     picker.workspace=data/'Memory/Workspace'
                     threading.Thread(target=picker.serve_forever,daemon=True).start()
                     args+=['--ro-bind',d+'/picker','/choose-writing']

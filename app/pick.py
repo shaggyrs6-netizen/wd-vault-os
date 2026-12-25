@@ -25,6 +25,15 @@ if __name__=='__main__':
     from gi.repository import Gtk,GLib
     Gtk.init()
     loop=GLib.MainLoop()
+    if sys.argv[1:]==['folder']:
+        chooser=Gtk.FileChooserNative.new('Choose a folder to list locally',None,Gtk.FileChooserAction.SELECT_FOLDER,'Show folders','Cancel')
+        def choose_folder(dialog,response):
+            print(json.dumps(dialog.get_file().get_path() if response==Gtk.ResponseType.ACCEPT else None))
+            loop.quit()
+        chooser.connect('response',choose_folder)
+        chooser.show()
+        loop.run()
+        sys.exit()
     chooser=Gtk.FileChooserNative.new('Choose writing to search locally',None,Gtk.FileChooserAction.OPEN,'Search locally','Cancel')
     chooser.set_select_multiple(True)
     fil=Gtk.FileFilter()

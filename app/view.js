@@ -329,7 +329,7 @@ function conversation(plan,text=''){
   const returning=welcome&&!turns.length
   const cue=returning?returnCard(welcome,text):first?'<div class="cue"><b>Where you left off</b><p>'+esc(selected.draft.slice(0,180))+(selected.draft.length>180?'…':'')+'</p>'+button('continueDraft','Carry on writing',true)+'</div>':
     '<p class="cue"><b>Pick up here</b><br>'+esc(selected.cue)+'</p>'
-  const info=!access.online?'Local mode. Ask about promises, quote a draft or review progress. Nothing goes online.':(state.autoRecall?'Automatic recall on. Matching lines and a previous question may go to OpenAI. ':'Find in notes searches ordinary top-level Markdown locally. ')+'Send shares your message, preferences and relevant notes, with promises and draft quotations checked locally first. Current focus and recent exchanges may also be included.'
+  const info=!access.online?'Local mode. Ask about promises, quote a draft or review progress. Nothing goes online.':(state.autoRecall?'Automatic recall on. Matching lines and a previous question may go to OpenAI. ':'Find in notes searches your workspace. Old folders use separate permissions. ')+'Send shares your message, preferences and relevant notes, with promises and draft quotations checked locally first. Current focus and recent exchanges may also be included.'
   show('WD chat · '+name,selected.title,
     cue+
     (!returning&&state.pattern?.ready&&!text&&!turns.length?'<div class="bubble"><p>You’ve asked for examples in '+state.pattern.count+' chats across different projects. Shall I start practical advice with a short worked example across all projects?</p>'+button('usePattern','Yes, start with an example')+button('skipPattern','No thanks · stop noticing')+'</div>':'')+
@@ -742,9 +742,11 @@ main.onclick=async e=>{
   tell('Checking your message… Your text is protected locally.')
   let result
   try{
-    result=await window.local.run('ask',{...excerpt,mode:excerpt?'excerpt':plan?'plan':'chat',rev:state.rev,approved:true,message,expanded,natural:!plan&&id==='send',changes:id==='propose',recall:id==='withSources'})
+    const continueToken=placesOnce;placesOnce=null
+    result=await window.local.run('ask',{continueToken,...excerpt,mode:excerpt?'excerpt':plan?'plan':'chat',rev:state.rev,approved:true,message,expanded,natural:!plan&&id==='send',changes:id==='propose',recall:id==='withSources'})
   }finally{waiting=false;area.readOnly=false;nav.innerHTML=actions}
   main.querySelector('.policy').textContent=policy
+  if(result?.places){tell('Local search only. Nothing sent.');return placeResults(result.places,message)}
   if(!result||result.error){
     if(excerpt)return tell((result?.error||'No reply.')+' Use Find in notes to review again.',true)
     document.getElementById('send').textContent=id==='propose'?'Send as chat':id==='withSources'?'Send without excerpts':'Try again'
@@ -920,6 +922,8 @@ el('library').onclick=()=>{
    return items.length?'<details><summary>'+title+' · '+items.length+'</summary>'+items.slice(-10).reverse().map(r=>'<p>'+esc(r.day+' · '+r.text)+'</p>').join('')+'</details>':''
  }).join('')
  panel('My memory',
+   '<section class="places"><h3>Other places I can look</h3><p>Find earlier work without moving your notes.</p>'+button('oldNotes','Explore old notes')+'</section>'+
+   (state.localFindings||[]).map(r=>'<details><summary>Saved copy · '+esc(r.label)+'</summary><p>Local snapshot · original availability not checked</p><pre>'+esc(r.quote)+'</pre></details>').join('')+
    '<section class="memoryHero"><b>Where I left off</b><h3>'+esc(current.title)+'</h3><p>'+esc(current.cue)+'</p></section>'+
    (open?'<h3>Still on your list</h3>'+open+button('correctPromise','Tell Willow about a change'):'')+
    '<details><summary>About me'+(who?' · '+esc(who):'')+'</summary><p>'+esc(who||'No name chosen')+' · '+esc(state.profile.assistant||'Willow')+'</p><p>Current response style · '+esc(state.profile.style)+'</p>'+
@@ -934,6 +938,7 @@ el('library').onclick=()=>{
    (el('options')?button('historyOptions','Daily and weekly notes'):'')+
    (state.wired?button('exploreNotes','Explore in Obsidian',true):'')+
    '<details><summary>Storage and recovery</summary><p>'+state.versions+' local recovery '+(state.versions===1?'version':'versions')+'</p><p class="location">'+esc(state.paths.workspace)+'</p></details>')
+ el('oldNotes').onclick=()=>placesHome()
  el('changeProfile').onclick=()=>memoryEdit(()=>show('Preferences','How we work',profile(state.profile),button('prefs','Save preferences',true)+button('chat','Back to chat')))
  el('currentNotes').onclick=()=>memoryEdit(()=>render(true))
  el('otherNotes').onclick=()=>memoryEdit(()=>show('Your workspace','Projects','',state.projects.map(p=>button(p.id,esc(p.title))).join('')+button('new','Add project',true)+button('chat','Back to chat')))
@@ -1055,5 +1060,132 @@ el('settings').onclick=()=>{
    el('connectStatus').textContent=access.online?'Connected. No notes sent.':'Disconnected. Your notes are still here.'
    if(el('message')&&!waiting&&!dirty)conversation(state.phase==='setup',el('message').value)
    else if(el('connectNow')&&!dirty)render()
+ }
+}
+
+// Historical excerpts never enter the conversation transcript.
+let placesOnce,placePage=0
+const placeCall=(op,args={})=>window.local.run('places',{op,rev:state.rev,...args})
+function placeScreen(title,body){
+ const id=++placePage
+ panel(title,'<div class="places">'+body+'<p role="status" id="placeStatus"></p></div>')
+ el('closePanel').textContent='Back to Willow'
+ return id
+}
+el('prefsPanel').addEventListener('close',()=>{
+ if(el('placeStatus')){
+   placePage++
+   if(!placesOnce)placeCall('cancel')
+   el('panelBody').replaceChildren()
+ }
+ el('closePanel').textContent='Done'
+})
+function bindPlace(id,fn){
+ const e=el(id)
+ if(!e)return
+ e.onclick=async()=>{
+   const page=placePage
+   e.disabled=true
+   el('placeStatus').textContent='Checking…'
+   try{await fn()}catch{if(el('placeStatus'))el('placeStatus').textContent='Please check access and try again.'}
+   finally{if(placePage===page)e.disabled=false}
+ }
+}
+async function placeRequest(op,args,done){
+ const page=placePage
+ const r=await placeCall(op,args)
+ if(page!==placePage)return
+ if(r.error)return placeScreen('Let’s check that again','<p>'+esc(r.error)+'</p>'+button('placesAgain','My folders')),bindPlace('placesAgain',()=>placesHome())
+ return done(r)
+}
+function placesHome(){
+ placeScreen('Other places I can look','<p>Checking your choices…</p>')
+ return placeRequest('status',{},showPlaces)
+}
+function showPlaces({places}){
+ const live=places.some(p=>!p.paused)
+ placeScreen('Other places I can look',
+   (live?'<label>What do you remember?<input id="placeQuery" maxlength="500" placeholder="A walk with my camera"></label>'+button('lookup','Look locally',true)+button('browse','Show three examples'):'')+
+   places.map((p,i)=>'<section><h3>'+esc(p.name.split('/').pop())+'</h3><p class="location">'+esc(p.name)+'</p><p>Read only · '+(!p.available?'Unavailable · reconnect the original drive':p.paused?'Paused':p.manual?'Only when I ask':'When relevant')+'</p>'+
+    button('pause'+i,p.paused?'Resume':'Pause')+button('mode'+i,p.manual?'Look when relevant':'Only when I ask')+button('forget'+i,'Disconnect')+'</section>').join('')+
+   '<p>Choose local Markdown or text notes. Search checks up to 4,000 files or 32 MB at a time. Use a smaller folder if results are incomplete. Your originals stay where they are.</p>'+button('addPlace','Add another folder',!places.length))
+ for(const [i,p] of places.entries()){
+   for(const [prefix,op] of [['pause','paused'],['mode','manual'],['forget','disconnect']])
+    bindPlace(prefix+i,()=>placeRequest(op,{id:p.id},result=>{
+     showPlaces(result)
+     if(op==='disconnect')el('placeStatus').textContent='Disconnected. Any copies you chose to save remain in My memory.'
+    }))
+ }
+ for(const id of ['lookup','browse'])bindPlace(id,()=>{
+   const query=id==='browse'?'':el('placeQuery').value.trim()
+   return placeRequest('search',{query},r=>placeResults(r,query))
+ })
+ bindPlace('addPlace',()=>{
+  placeScreen('Choose a folder','<p>May I look at folder names and count the notes inside the folder you choose? I won’t read the notes yet. This stays on your computer.</p>'+button('choosePlace','Choose folder and show names',true)+button('cancelPlace','Cancel'))
+  bindPlace('cancelPlace',placesHome)
+  bindPlace('choosePlace',()=>placeRequest('choose',{},r=>{
+   if(r.cancel)return showPlaces({places})
+   placeScreen('Which notes may I read?',
+    '<p>Choose each folder separately. Only files directly inside the folders you tick will be searched. This includes new notes there. Nothing goes online.</p>'+
+    r.rows.map((d,i)=>'<label class="check"><input type="checkbox" id="dir'+i+'">'+esc(d.name)+' · '+d.count+' notes</label>').join('')+
+    '<label class="check"><input type="checkbox" id="manualPlace"> Only when I ask. Otherwise check relevant questions as we talk.</label>'+
+    button('allowPlaces','Let Willow read these notes',true)+button('cancelPlace','Cancel'))
+   bindPlace('cancelPlace',placesHome)
+   bindPlace('allowPlaces',()=>{
+    const ids=r.rows.filter((_,i)=>el('dir'+i).checked).map(d=>d.id)
+    if(!ids.length){el('placeStatus').textContent='Tick a folder first.';return}
+    return placeRequest('allow',{ids,manual:el('manualPlace').checked},showPlaces)
+   })
+  }))
+ })
+}
+function placeResults(r,query){
+ const more=r.rows.length>1
+ placeScreen(r.offer?'Do you have earlier notes?':more?'Which note did you mean?':r.rows.length?'I found an earlier note':'No clear match here',
+  (r.offer?'<p>I can help you look through notes on this computer. You won’t need to move anything.</p>':'<p>Checked '+r.count+(r.count===1?' note':' notes')+' on this computer. '+(r.skips?'Some files or folders could not be checked. ':'')+'Nothing sent. Earlier writing may be out of date.</p>')+
+  r.rows.map((row,i)=>'<section><b>'+esc(row.label)+'</b><pre>'+esc(row.quote)+'</pre>'+
+   (row.copies.length?'<p>Also in '+esc(row.copies.join(', '))+'</p>':'')+
+   button('pickUp'+i,'Pick this up',!more)+(access.online?button('sharePlace'+i,'Review sharing'):'')+button('hidePlace'+i,'Don’t suggest this note')+'</section>').join('')+
+  button('managePlaces',r.offer?'Show me how':'My folders')+
+  (r.continueToken?'<details><summary>Continue in chat</summary><p>Only your original question will continue with your usual chat settings. Connected chat can send this question to OpenAI.</p><pre>'+esc(query)+'</pre>'+button('continuePlace','Continue without old notes')+'</details>':''))
+ bindPlace('managePlaces',placesHome)
+ bindPlace('continuePlace',()=>{
+  placesOnce=r.continueToken
+  el('prefsPanel').close()
+  el('send').click()
+ })
+ for(const [i,row] of r.rows.entries()){
+  bindPlace('hidePlace'+i,()=>placeRequest('hide',{ref:row.ref},showPlaces))
+  for(const kind of ['keep','share'])bindPlace((kind==='keep'?'pickUp':'sharePlace')+i,()=>placeRequest('preview',{ref:row.ref,kind},offer=>{
+   const share=kind==='share'
+   placeScreen(share?'Share just this passage?':'Start a project from this note',
+    '<p>'+esc(offer.label)+'</p><pre>'+esc(offer.quote)+'</pre>'+
+    (share?'<p>Send this passage once to OpenAI for writing feedback. No file name or other notes. You can’t recall it after sending.</p>':
+      '<p>Save a local copy of this passage and source reference. Add a new project to your Focused List. Use a title and next step suitable for connected chat.</p>'+field('historyTitle','Project name','',100)+field('historyCue','Next step','',360))+
+    button('confirmPlace',share?'Send once to OpenAI':'Save to my projects',true)+button('backPlace','Just look for now'))
+   bindPlace('backPlace',()=>placeResults(r,query))
+   bindPlace('confirmPlace',()=>{
+    const data={ref:offer.ref,token:offer.token,approved:true}
+    if(!share){
+     data.title=document.querySelector('[name=historyTitle]').value.trim()
+     data.cue=document.querySelector('[name=historyCue]').value.trim()
+     if(!data.title||!data.cue){el('placeStatus').textContent='Add a project name and a next step.';return}
+    }
+    return placeRequest(kind,data,res=>{
+     if(share){
+      placeScreen('Writing feedback · OpenAI','<p>'+esc(res.advice)+'</p>'+button('returnToNote','Back to the note',true))
+      bindPlace('returnToNote',()=>placeResults(r,query))
+      return
+     }
+     if(res.nameTaken)return placeScreen('That project name is taken','<p>Try another name. No project was created.</p>'+button('retryName','Try again')),bindPlace('retryName',()=>placeResults(r,query))
+     if(res.duplicate)return placeScreen('Already saved','<p>You already have a copy in My memory.</p>')
+     state=res.value
+     turns=[];welcome=null
+     el('prefsPanel').close()
+     render()
+     tell('Project and local reference saved. Your original is unchanged.')
+    })
+   })
+  }))
  }
 }

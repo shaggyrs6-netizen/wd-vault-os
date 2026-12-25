@@ -1,5 +1,7 @@
 # Try Willow and Obsidian
 
+**Already using Willow?** Start with the [Alpha 2 update and existing vault test](HISTORICAL-KNOWLEDGE.md). Use Willow-Update.zip. The steps below are for first-time installation.
+
 Thanks for testing this. The most useful thing you can tell me is where you first got stuck. Please use made-up details throughout.
 
 ## 1. Start with Willow
@@ -60,4 +62,4 @@ If Omarchy’s welcome tips cover the setup window, dismiss them or close Files 
 
 ## Build information
 
-Willow.zip · 189,157 bytes · SHA-256 `d8df12e33d6101b415903097806b85fb6f24edc9fcf8f5a6f115265821e3fa2e`
+Willow.zip · 198,726 bytes · SHA-256 `2ab782115654188320db0ee795e6a1c073a1fa71cced22e4ddc58184a876c20b`

@@ -130,3 +130,14 @@ dialog .memoryHero{min-height:145px;padding:18px 22px;background:linear-gradient
 dialog details details{margin-left:14px}
 dialog .memoryHero b{color:#a8f1e8}
 body.contrast .memoryHero b{color:white}
+
+.places section{margin-block:1rem;padding:1rem;border:1px solid currentColor;border-radius:1rem}
+.places pre,.places .location{white-space:pre-wrap;overflow-wrap:anywhere}
+.places button{margin:0.3rem;min-height:44px}
+.places .check{overflow-wrap:anywhere;min-height:44px}
+dialog .places section{background:var(--card);display:block;min-height:0;border-color:#807698}
+dialog .places section b{max-width:100%;overflow-wrap:anywhere}
+dialog:has(#placeStatus){display:none}
+dialog[open]:has(#placeStatus){display:flex;flex-direction:column;overflow:hidden;padding:1.2rem}
+dialog:has(#placeStatus) #panelBody{overflow:auto;min-height:0;padding:.25rem .75rem .25rem .25rem}
+dialog:has(#placeStatus) #closePanel{flex:none;margin:10px 0 0}

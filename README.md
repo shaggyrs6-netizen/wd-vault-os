@@ -4,7 +4,11 @@
 
 ![A lighthouse above a quiet coast](app/coast.svg)
 
-This is the Linux desktop alpha for Omarchy on x86-64. Feature development is paused while we check the release. The [Willow.zip source](packaging/willow/) matches the corrected private build. It includes the offline draft lookup, automatic connection after approved sign-in and the fix for saving a single next step. This tree contains no release ZIP or user credentials.
+**Alpha 2 for Omarchy Linux on x86-64** can look through selected Markdown and plain-text folders in an existing Obsidian vault. Original notes stay in place. You choose what Willow may read, whether to share a passage for writing feedback and whether to keep a project.
+
+[Download Alpha 2](https://github.com/shaggyrs6-netizen/wd-vault-os/releases/tag/willow-alpha-2-2026-12-25) · [Update Alpha 1 and try an existing folder](docs/HISTORICAL-KNOWLEDGE.md)
+
+Already running the 18 December alpha? Use **Willow-Update.zip**. New users should choose **Willow.zip**. Both contain the same installer.
 
 ## A first project
 
@@ -19,7 +23,7 @@ Tell Willow in your own words. Review what she proposes to save. The next time y
 - Willow stores notes as local Markdown files. Local recovery copies share the same computer, so keep a separate backup of anything important.
 - **Write without AI** saves your words and supports local lookups. Connected requests use Codex App Server and an eligible ChatGPT account. Sending a message can share your words and relevant context with OpenAI. Your account terms and usage limits apply.
 - Obsidian is a separate, optional application. The guided Omarchy integration opens Willow’s notes with a temporary offline profile. The alpha does not include Obsidian.
-- Use fictional data while testing. Keep existing vaults separate. Read [Security and privacy](SECURITY.md) before using the developer tools.
+- Use fictional data or a small, backed-up, non-sensitive folder. Willow keeps a separate workspace. Read [Security and privacy](SECURITY.md) before using the developer tools.
 
 ## Source and licence
 

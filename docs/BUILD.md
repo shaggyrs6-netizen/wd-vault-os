@@ -2,7 +2,7 @@
 
 Run `python packaging/willow/verify.py /path/to/Willow.zip` to verify the corrected installer against an in-memory reconstruction of the exact ZIP. See [the source map](../packaging/willow/README.md).
 
-The 18 December 2026 Linux alpha includes three corrections. CHECK covers 108 baseline paths including the corrected application. docs/payload.sha256 covers 44 base files. The lightweight installer uses packaging/willow/payload.sha256 for 53 files with the system adapters and licence notices. The verifier also checks the installer, launcher, relative shortcut and complete archive digest.
+The Alpha 2 CHECK covers 113 files. The base payload has 46 files and the lightweight manifest covers 55. To reproduce the update wrapper in an empty working directory run `python /path/to/packaging/willow/update.py /path/to/Willow.zip`. The updater has its own folder and launcher name so the original setup shortcut can stay in place.
 
 ## Offline checks
 

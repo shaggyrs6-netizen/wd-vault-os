@@ -8,7 +8,8 @@ os.umask(0o077)
 home=Path.home()
 assert os.geteuid()!=0
 share=home/'.local/share'
-root=share/'willow-integrated'
+previous=share/'willow-integrated'
+root=share/'willow-integrated-alpha2'
 profile=share/'willow-integrated-profile'
 dest=share/'applications/wd-willow-integrated.desktop'
 cfg=Path('/run/media/tester/WDINTEGRATE/pacman.conf')
@@ -38,7 +39,51 @@ def plan(names):
  require(rows and all(len(x)==4 and x[0] in (['wdtrial18'] if lab else ['omarchy','extra','core']) and not installed(x[1]) and x[3].isdigit() for x in rows),'This installation may change existing software. Please check for system updates first.')
  require(set(names)<={x[1] for x in rows},'I could not confirm the requested tools.')
  return rows
-def install(selected,rows,auth):
+def shortcut(root):
+ return f'[Desktop Entry]\nName=WD Willow Integrated\nType=Application\nExec="{root}/run.sh" studio\nIcon={root}/app/icon.svg\nTerminal=false\nCategories=Office;\n'
+
+def before():
+ require(all(p.resolve()==p for p in (previous,profile,dest,root)),'A setup location was redirected. Your existing installation is unchanged.')
+ if not dest.exists():return None
+ require(dest.is_file() and dest.stat().st_nlink==1 and dest.stat().st_size<4096,'Check the existing Willow shortcut.')
+ text=dest.read_text()
+ require(text in (shortcut(previous),shortcut(root)),'The Apps shortcut was customised. I left it alone.')
+ return text
+
+def verify(folder,manifest):
+ msg='I can’t verify this version of Willow. Your existing setup is unchanged.'
+ require(folder.is_dir() and folder.resolve()==folder and (folder/'CHECK').is_file() and not (folder/'CHECK').is_symlink(),msg)
+ require((folder/'CHECK').read_bytes()==manifest,msg)
+ for line in manifest.decode().splitlines():
+  h,n=line.split('  ',1)
+  f=folder/n
+  require(f.resolve()==f and f.is_relative_to(folder) and f.is_file() and f.stat().st_nlink==1 and digest(f.read_bytes())==h,msg)
+ require(os.access(folder/'run.sh',os.X_OK),msg)
+
+def preflight():
+ old=before()
+ if old:
+  for proc in Path('/proc').glob('[0-9]*'):
+   try:
+    if proc.stat().st_uid!=os.getuid() or (proc/'cwd').resolve() not in (previous,root):continue
+    args=(proc/'cmdline').read_bytes().split(bytes([0]))
+    require(not (b'lab.py' in args and b'studio' in args),'Close Willow and check again before updating.')
+   except OSError:continue
+ if old!=shortcut(root) and (previous.exists() or old==shortcut(previous)):
+  msg='Only the original 18 December Alpha 1 can be updated here. I left your files alone.'
+  f=previous/'CHECK'
+  require(f.is_file() and not f.is_symlink() and f.stat().st_size<65536,msg)
+  manifest=f.read_bytes()
+  require(digest(manifest)=='a14d17d73b9cd2dd0c9e8462fa3e3d67bd3e5dea5ea13645680d03ee70379a49',msg)
+  verify(previous,manifest)
+ with zipfile.ZipFile(sys.argv[0]) as z:
+  if root.exists():verify(root,z.read('CHECK'))
+  elif old==shortcut(root):raise ValueError('Your Willow shortcut needs attention. No changes made.')
+ return old
+
+def install(selected,rows,auth,expected):
+ require(preflight()==expected,'Your installation changed. Please check again.')
+
  names=missing(selected)
  require(plan(names)==rows,'Software changed. Please review the new plan.')
  if names:
@@ -62,20 +107,28 @@ def install(selected,rows,auth):
     with out.open('xb') as f:f.write(data)
    (tmp/'CHECK').write_bytes(manifest)
    (tmp/'run.sh').chmod(0o700)
+   verify(tmp,manifest)
    tmp.rename(root)
+  verify(root,manifest)
   require((root/'CHECK').read_bytes()==manifest,'An existing installation differs. It has been preserved.')
   for l in manifest.decode().splitlines():
    h,n=l.split('  ')
    require((root/n).resolve().is_relative_to(root) and digest((root/n).read_bytes())==h,'The installed copy changed. Existing files were preserved.')
- if auth and not (profile/'use-willow-login').exists():
+ if auth and expected!=shortcut(previous) and not (profile/'use-willow-login').exists():
   (profile/'use-willow-login').touch(exist_ok=False)
  dest.parent.mkdir(parents=True,exist_ok=True)
  require(not any(c in str(root) for c in ('%','"','\\','\n','$',chr(96))),'Unsupported home folder name.')
- body=f'[Desktop Entry]\nName=WD Willow Integrated\nType=Application\nExec="{root}/run.sh" studio\nIcon={root}/app/icon.svg\nTerminal=false\nCategories=Office;\n'
- if dest.exists():require(dest.read_text()==body,'Existing shortcut preserved.')
- else:
-  with tempfile.NamedTemporaryFile(dir=dest.parent,delete=False,mode='w') as f:f.write(body)
-  os.rename(f.name,dest)
+ if expected!=shortcut(root):
+  with tempfile.NamedTemporaryFile(dir=dest.parent,delete=False,mode='w') as f:
+   f.write(shortcut(root))
+   f.flush()
+   os.fsync(f.fileno())
+  require(before()==expected,'Your shortcut changed. Please start setup again.')
+  os.replace(f.name,dest)
+  fd=os.open(dest.parent,os.O_DIRECTORY)
+  try:os.fsync(fd)
+  finally:os.close(fd)
+ require(before()==shortcut(root),'Check your Apps shortcut before continuing.')
 def launch(*_):
  sp.Popen([str(root/'run.sh'),'studio'],cwd=home,stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.DEVNULL)
  win.close()
@@ -111,10 +164,21 @@ def ready(_):
  win.set_deletable(True)
  screen('Willow is ready','Open WD Willow Integrated from Apps whenever you want to come back. Choose whether to connect to ChatGPT in Willow.',[('Open Willow',launch),('Finish',lambda *_:win.close())])
 def review(selected,auth,rows):
+ try:expected=preflight()
+ except ValueError as e:
+  pause(str(e))
+  return
+ except Exception:
+  pause('I couldn’t verify this installation or its shortcut. I left the original alone.')
+  return
+ upgrading=expected==shortcut(previous) or (expected is None and previous.exists())
  win.set_deletable(True)
  def apply(*_):
   screen('Setting up Willow…','Wait for the system check to finish. You can decline the password request.',[])
-  run_task(lambda:install(selected,rows,auth),ready)
+  run_task(lambda:install(selected,rows,auth,expected),ready)
+ if upgrading:
+  screen('Update Willow to Alpha 2?', 'Close Willow first. I’ll keep Alpha 1 and your notes, settings and sign-in. Your usual Apps shortcut will open Alpha 2. You choose whether to connect any old folders later.',[('Update Willow',apply),('Cancel',lambda *_:win.close())])
+  return
  text='I’ll create a separate Willow shortcut and keep existing notes and settings in place.'
  if rows:
   text+=f'\n\nOmarchy will add {len(rows)} system packages ({sum(int(r[3]) for r in rows)/1000000:.1f} MB download). The password window will mention pacman, the system installer. Enter your password there only.'
@@ -154,7 +218,15 @@ def activate(app):
  css=Gtk.CssProvider()
  css.load_from_data(b'window {background:#161526;color:#f7f3ff;font:18px sans-serif} .brand {color:#8de6d9;font:bold 14px sans-serif} .heading {font:bold 30px sans-serif} button{background:#36324e;color:white;padding:12px;border-radius:12px} button.primary{background:#ccb8ff;color:#171321;font-weight:bold} button:focus-visible{outline:3px solid #83dfd2}')
  Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(),css,600)
- screen('Hello, I’m Willow.','May I check which tools are already installed? I’ll only check the tools used in this trial. You can decide what to install before anything changes.',[('Yes, check for me',check),('Cancel',lambda *_:win.close())])
+ if dest.exists() and previous.exists() and (not root.exists() or dest.is_file() and not dest.is_symlink() and dest.stat().st_size<4096 and dest.read_bytes()==shortcut(previous).encode()):
+  def update(*_):
+   try:
+    require(before()==shortcut(previous),'I couldn’t verify your Willow shortcut.')
+    require(not missing(core),'Required software is missing. No changes made.')
+    review(core,False,[])
+   except Exception:pause('Check the original installation before updating.')
+  screen('I found Willow','Would you like me to check if I can update Willow without changing your notes?',[('Check my installation',update),('Cancel',lambda *_:win.close())])
+ else:screen('Hello, I’m Willow.','May I check which tools are already installed? I’ll only check the tools used in this trial. You can decide what to install before anything changes.',[('Yes, check for me',check),('Cancel',lambda *_:win.close())])
  win.present()
 app=Gtk.Application(application_id='dev.wireddifferently.IntegratedTrial')
 app.connect('activate',activate)

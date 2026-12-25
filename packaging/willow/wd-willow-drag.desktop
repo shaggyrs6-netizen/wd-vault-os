@@ -2,7 +2,7 @@
 Type=Application
 Name=Set Up Willow
 Comment=Set up WD Vault OS
-Exec=/usr/bin/python -I -B -c "import sys,os,hashlib,pathlib,urllib.parse; k=pathlib.Path(urllib.parse.unquote(urllib.parse.urlsplit(sys.argv[1]).path) if sys.argv[1].startswith('file:') else sys.argv[1]); p=k.with_name('Willow.pyz'); ok=p.is_file() and not p.is_symlink() and hashlib.sha256(p.read_bytes()).hexdigest()=='0e1554d42c0d366802888c3ef187a2fbdd542cd39f99ba57b19d6f0de209019a'; ok and os.execl(sys.executable,sys.executable,'-I','-B',str(p)); import gi; gi.require_version('Gtk','4.0'); from gi.repository import Gtk,GLib; loop=GLib.MainLoop(); dlg=Gtk.MessageDialog(text='Copy the whole Set Up Willow folder and try again.',buttons=Gtk.ButtonsType.CLOSE); dlg.connect('response',lambda *_:loop.quit()); dlg.present(); loop.run()" %k
+Exec=/usr/bin/python -I -B -c "import sys,os,hashlib,pathlib,urllib.parse; k=pathlib.Path(urllib.parse.unquote(urllib.parse.urlsplit(sys.argv[1]).path) if sys.argv[1].startswith('file:') else sys.argv[1]); p=k.with_name('Willow.pyz'); ok=p.is_file() and not p.is_symlink() and hashlib.sha256(p.read_bytes()).hexdigest()=='2e28d935067a7446c27c0bfe706c4fa3169966756ed85c563b1f7ab6424344e9'; ok and os.execl(sys.executable,sys.executable,'-I','-B',str(p)); import gi; gi.require_version('Gtk','4.0'); from gi.repository import Gtk,GLib; loop=GLib.MainLoop(); dlg=Gtk.MessageDialog(text='Copy the whole Set Up Willow folder and try again.',buttons=Gtk.ButtonsType.CLOSE); dlg.connect('response',lambda *_:loop.quit()); dlg.present(); loop.run()" %k
 Icon=system-software-install
 Terminal=false
 Categories=Utility;

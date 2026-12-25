@@ -7,7 +7,7 @@ import sys
 
 here = Path(__file__).resolve().parent
 root = here.parents[1]
-expected = 'd8df12e33d6101b415903097806b85fb6f24edc9fcf8f5a6f115265821e3fa2e'
+expected = '2ab782115654188320db0ee795e6a1c073a1fa71cced22e4ddc58184a876c20b'
 def pack(entries, time):
     buf = BytesIO()
     with ZipFile(buf, 'w') as archive:
@@ -34,7 +34,7 @@ prefix = 'Willow/Set Up Willow/'
 result = pack([(prefix+'Willow.pyz',app,0o100644),
                (prefix+'wd-willow-drag.desktop',(here/'wd-willow-drag.desktop').read_bytes(),0o100644),
                ('Willow/Applications',b'../../.local/share/applications',0o120777)],(0,0,0))
-if sha256(result).hexdigest()!=expected or len(result)!=189157:
+if sha256(result).hexdigest()!=expected or len(result)!=198726:
     raise ValueError('Reconstruction differs. Check source, Python and zlib versions.')
 if len(sys.argv)>1 and Path(sys.argv[1]).read_bytes()!=result:
     raise ValueError('Supplied ZIP differs')

@@ -174,7 +174,7 @@ function desktop(root,send,clock){
       if(op==='conversation'||op==='notice')throw Error('Review the change first.')
       if(op==='approveUpdate')return {value:ai.commit(x)}
       if(op==='declineUpdate'){ai.stop();return {}}
-      ensure(allowed.has(op)&&!x?.operation,'This operation is unavailable.')
+      ensure(allowed.has(op)&&!x?.operation&&!x?.input?.localFinding,'This operation is unavailable.')
       return {value:store.run(op,x)}
  }
  return {ai,handle}
